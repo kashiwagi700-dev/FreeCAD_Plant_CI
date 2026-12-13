@@ -1,0 +1,16 @@
+# Standalone public smoke test. No private repository or manufacturer assets.
+import FreeCAD as App
+import Part
+
+doc = App.newDocument("PublicSmoke")
+try:
+    shape = Part.makeBox(10.0, 20.0, 30.0)
+    assert not shape.isNull(), "shape is null"
+    assert abs(shape.Volume - 6000.0) < 1e-6, "unexpected volume"
+    obj = doc.addObject("PartDesign::Feature", "SampleBox")
+    obj.Shape = shape
+    doc.recompute()
+    assert abs(obj.Shape.Volume - 6000.0) < 1e-6, "document shape mismatch"
+    print("FREECAD_CI_SMOKE_PASS", flush=True)
+finally:
+    App.closeDocument(doc.Name)
