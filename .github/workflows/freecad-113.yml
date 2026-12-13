@@ -1,0 +1,55 @@
+name: FreeCAD 1.1.3 official AppImage smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/freecad-113.yml"
+      - "tests/**"
+jobs:
+  freecad-113:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      APPIMAGE_NAME: FreeCAD_1.1.3-Linux-x86_64-py311.AppImage
+      RELEASE_URL: https://github.com/FreeCAD/FreeCAD/releases/download/1.1.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install headless display dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libopengl0 libxkbcommon-x11-0 libxcb-xinerama0 libfuse2
+      - name: Download official 1.1.3 AppImage and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -o "$APPIMAGE_NAME" "$RELEASE_URL/$APPIMAGE_NAME"
+          curl --fail --location --retry 3 -o "$APPIMAGE_NAME-SHA256.txt" "$RELEASE_URL/$APPIMAGE_NAME-SHA256.txt"
+          cat "$APPIMAGE_NAME-SHA256.txt"
+          expected="$(grep -Eo '[a-fA-F0-9]{64}' "$APPIMAGE_NAME-SHA256.txt" | head -1)"
+          test -n "$expected"
+          echo "$expected  $APPIMAGE_NAME" | sha256sum -c -
+          chmod +x "$APPIMAGE_NAME"
+      - name: Extract AppImage without FUSE mount
+        shell: bash
+        run: |
+          set -euo pipefail
+          "./$APPIMAGE_NAME" --appimage-extract >/dev/null
+          test -f squashfs-root/AppRun
+      - name: Run official 1.1.3 headless save/reopen smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QT_QPA_PLATFORM=offscreen
+          timeout 180s xvfb-run -a ./squashfs-root/AppRun -c "$PWD/tests/smoke.FCMacro" 2>&1 | tee freecad-113.log
+          grep -q "FREECAD_CI_SAVE_REOPEN_PASS" freecad-113.log
+          grep -q "FREECAD_CI_SMOKE_PASS" freecad-113.log
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecad-113-log
+          path: freecad-113.log
+          if-no-files-found: ignore
