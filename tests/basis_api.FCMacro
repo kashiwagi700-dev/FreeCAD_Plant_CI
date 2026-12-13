@@ -31,6 +31,30 @@ try:
     assert level is not None, "Redo did not restore reference"
     assert level.BuildingRef.DatumRef == root, "Link chain lost"
     assert root.OriginZ + level.RelativeElevation == 1100.0
+    # Reference-only semantics: an edited Level must not move unrelated geometry.
+    import Part
+    equipment = doc.addObject("Part::Feature", "EquipmentFixture")
+    equipment.Shape = Part.makeBox(10, 20, 30)
+    equipment.Placement.Base = App.Vector(125, 250, 375)
+    fixed_placement = equipment.Placement
+    level.RelativeElevation = 1250.0
+    doc.recompute()
+    assert equipment.Placement == fixed_placement, "Reference edit moved geometry"
+    assert root.OriginZ + level.RelativeElevation == 1350.0
+    assert "ActiveBuilding" not in root.PropertiesList
+    assert "ActiveLevel" not in root.PropertiesList
+
+    dependent = doc.addObject("App::FeaturePython", "DependentFixture")
+    dependent.addProperty("App::PropertyLink", "LevelRef", "PublicFixture")
+    dependent.LevelRef = level
+    doc.recompute()
+    assert dependent in level.InList, "Inbound link not discoverable"
+    assert level in building.InList, "Building inbound link not discoverable"
+    stable_link = dependent.LevelRef
+    level.Label = "Renamed Level"
+    doc.recompute()
+    assert dependent.LevelRef == stable_link, "Rename broke link"
+    print("PUBLIC_BASIS_REFERENCE_PASS", flush=True)
     path = os.path.join(tempfile.gettempdir(), "public_basis_api.FCStd")
     doc.saveAs(path)
 finally:
@@ -41,7 +65,10 @@ try:
     level = doc.getObject("LevelFixture")
     assert root is not None and level is not None
     assert level.BuildingRef.DatumRef == root, "Reopen lost link"
-    assert root.OriginZ + level.RelativeElevation == 1100.0
+    assert root.OriginZ + level.RelativeElevation == 1350.0
+    assert doc.getObject("DependentFixture").LevelRef == level
+    assert level.Label == "Renamed Level"
+    assert doc.getObject("EquipmentFixture").Placement.Base == App.Vector(125, 250, 375)
     print("PUBLIC_BASIS_API_PASS", flush=True)
 finally:
     App.closeDocument(doc.Name)
