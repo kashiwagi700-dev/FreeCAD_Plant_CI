@@ -1,0 +1,48 @@
+# Public, independently authored FreeCAD API compatibility test.
+# No FreeCAD_Plant source code, project data, or manufacturer assets.
+import os
+import tempfile
+import FreeCAD as App
+
+doc = App.newDocument("PublicBasisAPI")
+doc.UndoMode = 1
+try:
+    root = doc.addObject("App::FeaturePython", "DatumFixture")
+    root.addProperty("App::PropertyString", "Kind", "PublicFixture")
+    root.Kind = "Datum"
+    root.addProperty("App::PropertyFloat", "OriginZ", "PublicFixture")
+    root.OriginZ = 100.0
+    doc.openTransaction("Add references")
+    building = doc.addObject("App::FeaturePython", "BuildingFixture")
+    building.addProperty("App::PropertyLink", "DatumRef", "PublicFixture")
+    building.DatumRef = root
+    level = doc.addObject("App::FeaturePython", "LevelFixture")
+    level.addProperty("App::PropertyLink", "BuildingRef", "PublicFixture")
+    level.BuildingRef = building
+    level.addProperty("App::PropertyFloat", "RelativeElevation", "PublicFixture")
+    level.RelativeElevation = 1000.0
+    doc.recompute()
+    doc.commitTransaction()
+    assert len([o for o in doc.Objects if o.Name == "LevelFixture"]) == 1
+    doc.undo()
+    assert doc.getObject("LevelFixture") is None, "Undo did not remove reference"
+    doc.redo()
+    level = doc.getObject("LevelFixture")
+    assert level is not None, "Redo did not restore reference"
+    assert level.BuildingRef.DatumRef == root, "Link chain lost"
+    assert root.OriginZ + level.RelativeElevation == 1100.0
+    path = os.path.join(tempfile.gettempdir(), "public_basis_api.FCStd")
+    doc.saveAs(path)
+finally:
+    App.closeDocument(doc.Name)
+doc = App.openDocument(path)
+try:
+    root = doc.getObject("DatumFixture")
+    level = doc.getObject("LevelFixture")
+    assert root is not None and level is not None
+    assert level.BuildingRef.DatumRef == root, "Reopen lost link"
+    assert root.OriginZ + level.RelativeElevation == 1100.0
+    print("PUBLIC_BASIS_API_PASS", flush=True)
+finally:
+    App.closeDocument(doc.Name)
+    os.remove(path)
