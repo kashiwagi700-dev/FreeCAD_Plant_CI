@@ -1,0 +1,44 @@
+name: FreeCAD public smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/freecad-smoke.yml"
+      - "tests/**"
+jobs:
+  freecad-smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install distribution FreeCAD and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y freecad xvfb
+      - name: Report installed FreeCAD package
+        run: |
+          dpkg-query -W freecad
+          command -v freecad || true
+          command -v FreeCADCmd || true
+          command -v freecadcmd || true
+      - name: Run isolated FreeCAD shape smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          cmd="$(command -v freecadcmd || command -v FreeCADCmd || true)"
+          if [ -z "$cmd" ]; then
+            echo "::error::FreeCAD command-line executable not found"
+            exit 1
+          fi
+          timeout 90s xvfb-run -a "$cmd" "$PWD/tests/smoke.FCMacro" 2>&1 | tee freecad-smoke.log
+          grep -q "FREECAD_CI_SMOKE_PASS" freecad-smoke.log
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecad-smoke-log
+          path: freecad-smoke.log
+          if-no-files-found: ignore
