@@ -1,7 +1,10 @@
-# Standalone public smoke test. No private repository or manufacturer assets.
+# Standalone public smoke test. No private code, manufacturer assets, or secrets.
+import os
+import tempfile
 import FreeCAD as App
 import Part
 
+path = os.path.join(tempfile.gettempdir(), "public_ci_smoke.FCStd")
 doc = App.newDocument("PublicSmoke")
 try:
     shape = Part.makeBox(10.0, 20.0, 30.0)
@@ -11,6 +14,19 @@ try:
     obj.Shape = shape
     doc.recompute()
     assert abs(obj.Shape.Volume - 6000.0) < 1e-6, "document shape mismatch"
-    print("FREECAD_CI_SMOKE_PASS", flush=True)
+    doc.saveAs(path)
 finally:
     App.closeDocument(doc.Name)
+
+assert os.path.isfile(path), "FCStd not saved"
+reopened = App.openDocument(path)
+try:
+    obj = reopened.getObject("SampleBox")
+    assert obj is not None, "saved object missing"
+    assert not obj.Shape.isNull(), "reloaded shape is null"
+    assert abs(obj.Shape.Volume - 6000.0) < 1e-6, "reloaded volume mismatch"
+    print("FREECAD_CI_SAVE_REOPEN_PASS", flush=True)
+    print("FREECAD_CI_SMOKE_PASS", flush=True)
+finally:
+    App.closeDocument(reopened.Name)
+    os.remove(path)
