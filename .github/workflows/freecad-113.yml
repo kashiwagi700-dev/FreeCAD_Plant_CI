@@ -46,10 +46,19 @@ jobs:
           timeout 180s xvfb-run -a ./squashfs-root/AppRun -c "$PWD/tests/smoke.FCMacro" 2>&1 | tee freecad-113.log
           grep -q "FREECAD_CI_SAVE_REOPEN_PASS" freecad-113.log
           grep -q "FREECAD_CI_SMOKE_PASS" freecad-113.log
+      - name: Run standalone basis API compatibility smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QT_QPA_PLATFORM=offscreen
+          timeout 180s xvfb-run -a ./squashfs-root/AppRun -c "$PWD/tests/basis_api.FCMacro" 2>&1 | tee basis-api.log
+          grep -q "PUBLIC_BASIS_API_PASS" basis-api.log
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: freecad-113-log
-          path: freecad-113.log
+          path: |
+            freecad-113.log
+            basis-api.log
           if-no-files-found: ignore
