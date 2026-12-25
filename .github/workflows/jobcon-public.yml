@@ -1,0 +1,39 @@
+name: Jobcon public standalone
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Public standalone test scenario
+        required: true
+        type: choice
+        options: [pass, retry, fail]
+        default: pass
+jobs:
+  jobcon:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Bounded deterministic job controller
+        shell: bash
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, time
+          scenario = os.environ['SCENARIO']
+          assert scenario in ('pass', 'retry', 'fail')
+          max_attempts = 2
+          for attempt in range(1, max_attempts + 1):
+              # Public, standalone simulation only. No private assets or credentials.
+              passed = scenario == 'pass' or (scenario == 'retry' and attempt == 2)
+              print(f'JOBCON_ATTEMPT={attempt} RESULT={"OK" if passed else "ERROR"}', flush=True)
+              if passed:
+                  print('JOBCON_RESULT=OK', flush=True)
+                  sys.exit(0)
+              if attempt < max_attempts:
+                  time.sleep(1)
+          print('JOBCON_RESULT=ERROR REASON=MAX_ATTEMPTS_EXCEEDED', flush=True)
+          sys.exit(1)
+          PY
