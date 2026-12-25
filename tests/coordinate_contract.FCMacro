@@ -1,0 +1,80 @@
+# Standalone public FreeCAD 1.1.3 Placement API contract.
+# No private Plant Studio code, project files, manufacturer assets or credentials.
+import math
+import os
+import tempfile
+import FreeCAD as App
+import Part
+
+def close(a, b, tol=1e-7):
+    assert (a - b).Length < tol, "vector mismatch: {} != {}".format(a, b)
+
+def point(p, v):
+    return p.multVec(v)
+
+doc = App.newDocument("PublicCoordinateContract")
+doc.UndoMode = 1
+path = os.path.join(tempfile.gettempdir(), "public_coordinate_contract.FCStd")
+try:
+    # Parent-to-child placement, 90 degree Z rotation and nonzero translation.
+    parent = App.Placement(App.Vector(100, 200, 300),
+                           App.Rotation(App.Vector(0, 0, 1), 90))
+    child = App.Placement(App.Vector(10, 0, 20),
+                          App.Rotation(App.Vector(1, 0, 0), 30))
+    world = parent.multiply(child)
+    v = App.Vector(2, 3, 4)
+    close(point(world, v), point(parent, point(child, v)))
+    close(point(parent.inverse(), point(parent, v)), v)
+    close(point(world.inverse(), point(world, v)), v)
+    close(parent.multVec(App.Vector(100, 0, 0)), App.Vector(100, 300, 300))
+    # Direction must be rotated, never translated.
+    direction = App.Vector(0, 0, 1)
+    close(parent.Rotation.multVec(direction), direction)
+    close(parent.Rotation.multVec(App.Vector(1, 0, 0)), App.Vector(0, 1, 0))
+    # Rebase: keep world placement while changing reference parent.
+    other_parent = App.Placement(App.Vector(-30, 40, 5),
+                                 App.Rotation(App.Vector(0, 1, 0), 20))
+    rebased = other_parent.inverse().multiply(world)
+    close(other_parent.multiply(rebased).multVec(v), world.multVec(v))
+    # Legacy floor coordinate convention: building Z excluded from floor elevation.
+    datum = App.Vector(100, -50, 300)
+    building = App.Vector(25, 75, 999)
+    level_z = 250
+    floor_relative_z = 7
+    legacy = App.Placement(
+        App.Vector(datum.x + building.x, datum.y + building.y,
+                   datum.z + level_z + floor_relative_z),
+        App.Rotation(App.Vector(0, 0, 1), 45))
+    xy = App.Vector(200, 100, 0)
+    result = legacy.multVec(xy)
+    theta = math.radians(45)
+    close(result, App.Vector(125 + math.cos(theta)*200 - math.sin(theta)*100,
+                             25 + math.sin(theta)*200 + math.cos(theta)*100, 557))
+    # Document save/reopen and Undo/Redo of Placement changes.
+    obj = doc.addObject("Part::Feature", "PublicFixture")
+    obj.Shape = Part.makeBox(10, 20, 30)
+    obj.Placement = world
+    doc.recompute()
+    doc.openTransaction("Placement change")
+    obj.Placement = other_parent
+    doc.recompute()
+    doc.commitTransaction()
+    doc.undo()
+    close(doc.getObject("PublicFixture").Placement.multVec(v), world.multVec(v))
+    doc.redo()
+    close(doc.getObject("PublicFixture").Placement.multVec(v), other_parent.multVec(v))
+    doc.saveAs(path)
+    print("PUBLIC_COORDINATE_PLACEMENT_PASS", flush=True)
+finally:
+    App.closeDocument(doc.Name)
+doc = App.openDocument(path)
+try:
+    obj = doc.getObject("PublicFixture")
+    assert obj is not None and not obj.Shape.isNull()
+    close(obj.Placement.multVec(App.Vector(2, 3, 4)),
+          other_parent.multVec(App.Vector(2, 3, 4)))
+    print("PUBLIC_COORDINATE_SAVE_REOPEN_PASS", flush=True)
+finally:
+    App.closeDocument(doc.Name)
+    if os.path.isfile(path):
+        os.remove(path)
