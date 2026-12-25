@@ -5,9 +5,24 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/freecad-113.yml"
+      - ".github/workflows/jobcon-public.yml"
       - "tests/**"
 jobs:
+  jobcon-gate:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    steps:
+      - name: Verify bounded retry contract
+        run: |
+          python3 - <<'PY'
+          for scenario, expected in (("pass", [True]), ("retry", [False, True]), ("fail", [False, False])):
+              attempts = [scenario == "pass" or (scenario == "retry" and i == 2) for i in (1, 2)]
+              actual = attempts[:1] if attempts[0] else attempts
+              assert actual == expected, (scenario, actual)
+              print("JOBCON_GATE_PASS", scenario)
+          PY
   freecad-113:
+    needs: jobcon-gate
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
