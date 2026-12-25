@@ -53,6 +53,14 @@ jobs:
           export QT_QPA_PLATFORM=offscreen
           timeout 180s xvfb-run -a ./squashfs-root/AppRun -c "$PWD/tests/basis_api.FCMacro" 2>&1 | tee basis-api.log
           grep -q "PUBLIC_BASIS_API_PASS" basis-api.log
+      - name: Run standalone coordinate Placement contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QT_QPA_PLATFORM=offscreen
+          timeout 180s xvfb-run -a ./squashfs-root/AppRun -c "$PWD/tests/coordinate_contract.FCMacro" 2>&1 | tee coordinate-contract.log
+          grep -q "PUBLIC_COORDINATE_PLACEMENT_PASS" coordinate-contract.log
+          grep -q "PUBLIC_COORDINATE_SAVE_REOPEN_PASS" coordinate-contract.log
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -61,4 +69,5 @@ jobs:
           path: |
             freecad-113.log
             basis-api.log
+            coordinate-contract.log
           if-no-files-found: ignore
