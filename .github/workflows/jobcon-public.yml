@@ -21,7 +21,7 @@ jobs:
           SCENARIO: ${{ matrix.scenario }}
         run: |
           python3 - <<'PY'
-          import os, sys
+          import json, os, sys
           scenario = os.environ["SCENARIO"]
           max_attempts = 2
           results = []
@@ -34,9 +34,20 @@ jobs:
           verdict = "OK" if results[-1] == "OK" else "ERROR"
           reason = "" if verdict == "OK" else "MAX_ATTEMPTS_EXCEEDED"
           print(f"JOBCON_RESULT={verdict}" + (f" REASON={reason}" if reason else ""), flush=True)
+          with open("jobcon-result.json", "w", encoding="utf-8") as f:
+              json.dump({"scenario": scenario, "result": verdict, "reason": reason, "attempts": len(results)}, f)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(f"### Jobcon {scenario}: {verdict}\\nAttempts: {len(results)}; Reason: {reason or 'none'}\\n")
           expected = {"pass": ["OK"], "retry": ["ERROR", "OK"], "fail": ["ERROR", "ERROR"]}[scenario]
           if results != expected:
               print(f"TEST_FAILED expected={expected} actual={results}", flush=True)
               sys.exit(1)
           print("TEST_PASS", flush=True)
           PY
+      - name: Upload machine-readable verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jobcon-result-${{ matrix.scenario }}
+          path: jobcon-result.json
+          if-no-files-found: error
