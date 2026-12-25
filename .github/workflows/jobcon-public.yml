@@ -1,39 +1,42 @@
 name: Jobcon public standalone
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/jobcon-public.yml]
   workflow_dispatch:
-    inputs:
-      scenario:
-        description: Public standalone test scenario
-        required: true
-        type: choice
-        options: [pass, retry, fail]
-        default: pass
 jobs:
   jobcon:
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [pass, retry, fail]
     steps:
-      - name: Bounded deterministic job controller
+      - name: Verify deterministic bounded retry and expected verdict
         shell: bash
         env:
-          SCENARIO: ${{ inputs.scenario }}
+          SCENARIO: ${{ matrix.scenario }}
         run: |
           python3 - <<'PY'
-          import os, sys, time
-          scenario = os.environ['SCENARIO']
-          assert scenario in ('pass', 'retry', 'fail')
+          import os, sys
+          scenario = os.environ["SCENARIO"]
           max_attempts = 2
+          results = []
           for attempt in range(1, max_attempts + 1):
-              # Public, standalone simulation only. No private assets or credentials.
-              passed = scenario == 'pass' or (scenario == 'retry' and attempt == 2)
-              print(f'JOBCON_ATTEMPT={attempt} RESULT={"OK" if passed else "ERROR"}', flush=True)
+              passed = scenario == "pass" or (scenario == "retry" and attempt == 2)
+              results.append("OK" if passed else "ERROR")
+              print(f"JOBCON_ATTEMPT={attempt} RESULT={results[-1]}", flush=True)
               if passed:
-                  print('JOBCON_RESULT=OK', flush=True)
-                  sys.exit(0)
-              if attempt < max_attempts:
-                  time.sleep(1)
-          print('JOBCON_RESULT=ERROR REASON=MAX_ATTEMPTS_EXCEEDED', flush=True)
-          sys.exit(1)
+                  break
+          verdict = "OK" if results[-1] == "OK" else "ERROR"
+          reason = "" if verdict == "OK" else "MAX_ATTEMPTS_EXCEEDED"
+          print(f"JOBCON_RESULT={verdict}" + (f" REASON={reason}" if reason else ""), flush=True)
+          expected = {"pass": ["OK"], "retry": ["ERROR", "OK"], "fail": ["ERROR", "ERROR"]}[scenario]
+          if results != expected:
+              print(f"TEST_FAILED expected={expected} actual={results}", flush=True)
+              sys.exit(1)
+          print("TEST_PASS", flush=True)
           PY
